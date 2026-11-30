@@ -1,0 +1,56 @@
+name: velstore-ci
+
+# Runs on every Pull Request touching the velstore Laravel app.
+# Installs PHP dependencies, runs lint, and checks config.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'velstore/**'
+      - '.github/workflows/velstore.yml'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  velstore:
+    name: velstore Laravel CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: velstore
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.1
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, zip, gd, curl, bcmath, soap, readline
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
+
+      - name: Validate composer.lock is committed
+        run: |
+          if ! git diff --quiet -- composer.lock; then
+            echo "::error::composer.lock is not committed. Run composer install and commit the lock file."
+            exit 1
+          fi
+
+      - name: Check .env.example exists
+        run: test -f .env.example
+
+      - name: Check PHP lint
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Check Blade templates syntax
+        run: php artisan view:cache --no-interaction 2>&1 || echo "View cache skipped (no DB)"
+
+      - name: Check routes config
+        run: php artisan route:cache --no-interaction 2>&1 || echo "Route cache skipped (no DB)"

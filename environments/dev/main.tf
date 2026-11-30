@@ -6,7 +6,22 @@ locals {
     Owner       = var.owner
   }
 
-  user_data = filebase64("${path.module}/../../scripts/user_data.sh")
+  # RDS endpoint is only available when the database module is enabled.
+  db_endpoint = var.enable_database ? module.database[0].rds_endpoint : ""
+
+  # User data injected into the launch template: installs a full LEMP stack
+  # and deploys the velstore Laravel application on every EC2 instance at boot.
+  user_data = base64encode(templatefile("${path.module}/../../scripts/user_data.sh.tpl", {
+    db_host         = local.db_endpoint
+    db_port         = "3306"
+    db_database     = "velstore"
+    db_username     = "velstore"
+    db_password     = var.db_master_password
+    app_url         = "http://${module.load_balancer.alb_dns_name}"
+    app_env         = "production"
+    app_source_url  = var.app_source_url
+    app_source_type = var.app_source_type
+  }))
 }
 
 # ---------------------------------------------------------------- network

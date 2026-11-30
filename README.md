@@ -47,7 +47,7 @@ cd environments/dev
 cp terraform.tfvars.example terraform.tfvars   # sans secret !
 
 # 2) mot de passe RDS par variable d'environnement (pas de fichier)
-export TF_VAR_db_master_password="..."
+export TF_VAR_db_master_password="26067400"
 
 terraform init
 terraform plan -out=tfplan
@@ -142,6 +142,59 @@ pour `test` et `prod`. Aucun déploiement automatique depuis une branche non pro
 | Verrou `use_lockfile` bloqué      | Supprimer le fichier `.tflock` dans S3       |
 | `UnauthorizedOperation`           | Vérifier les permissions du rôle/session     |
 | ALB 502 au démarrage              | Attendre le health check (~2 min)            |
+
+## Déploiement de l'application Velstore (Laravel)
+
+Le projet Velstore (Laravel eCommerce) est déployé automatiquement sur chaque instance EC2 au lancement via le script `user_data.sh.tpl`. Le script installe une pile LEMP complète (nginx, PHP 8.1-FPM, Composer, Node.js), clone le dépôt Git, installe les dépendances PHP/NPM, construit les assets Vite, lance les migrations et configure nginx.
+
+### Configuration
+
+Ajoutez ces variables à `environments/dev/terraform.tfvars` :
+
+```hcl
+app_source_url  = "https://github.com/dhiablk/velstore.git"
+app_source_type = "git"
+```
+
+### Déploiement complet
+
+```bash
+# 0) backend : créé une seule fois via bootstrap/
+cd bootstrap && terraform init && terraform apply -var="state_bucket_name=<nom-unique>"
+cd ..
+
+# 1) environnement
+cd environments/dev
+cp terraform.tfvars.example terraform.tfvars   # sans secret !
+
+# 2) mot de passe RDS (variable d'environnement, jamais dans Git)
+export TF_VAR_db_master_password="votre-mot-de-passe-rds"
+
+# 3) appliquer l'infrastructure (déploie aussi Velstore sur chaque instance)
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
+
+# 4) URL de démonstration
+terraform output alb_url
+```
+
+### Dépannage Velstore
+
+| Symptôme                          | Solution                                     |
+|-----------------------------------|------------------------------------------|
+| `BucketAlreadyExists` au bootstrap| Changer `state_bucket_name` (nom global)     |
+| Verrou `use_lockfile` bloqué      | Supprimer le fichier `.tflock` dans S3       |
+| `UnauthorizedOperation`           | Vérifier les permissions du rôle/session     |
+| ALB 502 au démarrage              | Attendre le health check (~2 min)            |
+| Page par défaut nginx             | Attendre 5-10 min que user_data termine      |
+| Erreur DB `Access denied`         | Vérifier que le script a créé la base/Utilisateur |
+| Erreur Git `Authentication failed`| Vérifier `app_source_url` (repo public ou token) |
+
+Pour surveiller le déploiement sur une instance (via AWS SSM Session Manager) :
+```bash
+tail -f /var/log/velstore-deploy.log
+```
 
 ## Licence
 

@@ -104,3 +104,25 @@ variable "enable_storage" {
   type        = bool
   default     = true
 }
+
+variable "app_source_url" {
+  description = <<-EOT
+    URL to the Laravel application source code.
+    - "git": a Git repository URL (e.g. https://github.com/<user>/velstore.git)
+    - "zip": an HTTP(S) URL to a zip archive (e.g. an S3 presigned URL)
+    - "" (empty): skip application download, instances run nginx only.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "app_source_type" {
+  description = "Source type for app_source_url: 'git' or 'zip'."
+  type        = string
+  default     = "git"
+
+  validation {
+    condition     = contains(["git", "zip"], var.app_source_type)
+    error_message = "app_source_type must be 'git' or 'zip'."
+  }
+}

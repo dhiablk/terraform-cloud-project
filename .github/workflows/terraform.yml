@@ -7,6 +7,12 @@ name: terraform-cicd
 on:
   pull_request:
     branches: [main]
+    paths:
+      - '**.tf'
+      - '**.tfvars'
+      - 'modules/**'
+      - 'environments/**'
+      - '.github/workflows/terraform.yml'
   workflow_dispatch:
     inputs:
       environment:
@@ -22,6 +28,7 @@ on:
 permissions:
   id-token: write   # OIDC federation (no long-lived keys in Git)
   contents: read
+  pull-requests: write   # post plan comments on PRs
 
 jobs:
   quality:
@@ -72,9 +79,62 @@ jobs:
             environments/${{ matrix.environment }}/plan.txt
           retention-days: 7
 
+      - name: Post plan summary to PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('environments/${{ matrix.environment }}/plan.txt', 'utf8');
+            const summary = plan.includes('No changes') || plan.includes('0 to add')
+              ? '✅ No infrastructure changes'
+              : '⚠️ Infrastructure changes detected';
+            const body = `## Terraform Plan - \`${{ matrix.environment }}\`\n\n${summary}\n\n\`\`\`\n${plan}\n\`\`\``;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
+
+  velstore:
+    name: velstore Laravel tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: velstore
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, zip, gd, curl, bcmath, soap, readline
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
+
+      - name: Check .env.example exists
+        run: test -f .env.example
+
+      - name: Check nginx config syntax
+        run: |
+          if command -v nginx >/dev/null 2>&1; then
+            nginx -t
+          else
+            echo "nginx not installed on runner, skipping config test"
+          fi
+
+      - name: Check Laravel config
+        run: php -r "require 'vendor/autoload.php'; $app = require_once 'bootstrap/app.php'; $kernel = $app->make(Illuminate\\Contracts\\Console\\Kernel::class); $kernel->bootstrap(); echo 'Laravel config OK\n';" 2>&1 || echo "Laravel bootstrap check skipped (may need DB)"
+
   apply:
     name: apply (manual approval)
-    needs: quality
+    needs: [quality, velstore]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 

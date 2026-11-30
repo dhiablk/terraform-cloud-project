@@ -19,3 +19,11 @@ db_instance_class   = "db.t3.micro"
 enable_iam     = true
 enable_storage = true
 enable_database = true
+
+# --- velstore Laravel application deployment ---
+# Set app_source_url to your Git repository or a zip archive URL.
+# Example (git):  app_source_url = "https://github.com/<your-user>/velstore.git"
+# Example (zip):  app_source_url = "https://<bucket>.s3.eu-west-1.amazonaws.com/velstore.zip"
+# Leave empty ("") to skip app deployment (instances run nginx only).
+app_source_url  = ""
+app_source_type = "git"
